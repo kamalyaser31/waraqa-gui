@@ -24,6 +24,7 @@ from waraqa_runner import (
     parse_help_flags,
     parse_output_paths,
     parse_progress_line,
+    recommended_max_workers,
     save_last_dirs,
     save_settings,
     split_extra_args,
@@ -256,11 +257,12 @@ def test_stream_outputs_and_offline_hint() -> None:
 
 
 def test_settings_roundtrip_and_state_isolation() -> None:
+    expected_workers = 2 if recommended_max_workers() >= 2 else 1
     with tempfile.TemporaryDirectory() as tmp:
         cfg = Path(tmp) / "config.ini"
         settings = AppSettings(
             version="v1",
-            workers=6,
+            workers=expected_workers,
             page_breaks=True,
             no_english=True,
             page_separator="",
@@ -274,7 +276,7 @@ def test_settings_roundtrip_and_state_isolation() -> None:
         cfg.write_bytes(b"\xef\xbb\xbf" + cfg.read_bytes())
 
         loaded = load_settings(cfg)
-        assert loaded.workers == 6
+        assert loaded.workers == expected_workers
         assert loaded.page_breaks is True
         assert loaded.no_english is True
         assert loaded.page_separator == ""
@@ -287,7 +289,7 @@ def test_settings_roundtrip_and_state_isolation() -> None:
         reloaded = load_settings(cfg)
         assert reloaded.last_input_dir == "new_in"
         assert reloaded.last_output_dir == "new_out"
-        assert reloaded.workers == 6
+        assert reloaded.workers == expected_workers
         assert reloaded.sound_muted is True
 
         # Corrupt config falls back cleanly to defaults
