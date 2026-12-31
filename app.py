@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -34,6 +36,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
+    QProgressDialog,
     QPushButton,
     QScrollArea,
     QSpinBox,
@@ -42,6 +45,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from updater import (
+    APP_VERSION,
+    ReleaseInfo,
+    UpdateError,
+    check_latest_release,
+    download_and_verify_release,
+    is_dir_writable,
+    launch_update_script,
+)
 from waraqa_runner import (
     AVAILABLE_VERSIONS,
     DEFAULT_VERSION,
@@ -269,14 +281,23 @@ class FileDropListWidget(QListWidget):
 class WaraqaMainWindow(QMainWindow):
     """Single-window Arabic RTL interface organized around fast daily tasks."""
 
+    _update_check_done = Signal(object, str, bool)
+    _update_progress = Signal(int, int)
+    _update_download_done = Signal(object, object, str)
+
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("ورقة — واجهة التحويل الضوئي")
+        self.setWindowTitle(f"ورقة — واجهة التحويل الضوئي v{APP_VERSION}")
         self.resize(780, 680)
 
         self._settings = load_settings(CONFIG_PATH)
         self._active_mode = ""
         self._user_stopped = False
+        self._update_checking = False
+        self._update_downloading = False
+        self._update_cancel_event = threading.Event()
+        self._update_dialog: QProgressDialog | None = None
+        self._last_update_pct = -1
         self._stdout_buf = ""
         self._stderr_buf = ""
         self._stdout_full = ""
@@ -318,6 +339,8 @@ class WaraqaMainWindow(QMainWindow):
         self._update_line_action_buttons()
 
         QTimer.singleShot(0, self.run_help_check)
+        if self._settings.auto_update:
+            QTimer.singleShot(1500, lambda: self.start_update_check(manual=False))
 
     def _build_book_tab(self) -> QWidget:
         tab = QWidget()
@@ -512,6 +535,10 @@ class WaraqaMainWindow(QMainWindow):
         self.no_split_chk.setAccessibleName("تعطيل تقسيم الصورة إلى أسطر")
         self.sound_muted_chk = QCheckBox("كتم التنبيه الصوتي عند انتهاء العملية")
         self.sound_muted_chk.setAccessibleName("كتم التنبيه الصوتي عند انتهاء العملية")
+        self.auto_update_chk = QCheckBox("التحقق التلقائي من التحديثات عند فتح التطبيق")
+        self.auto_update_chk.setAccessibleName(
+            "التحقق التلقائي من التحديثات عند فتح التطبيق"
+        )
 
         for checkbox in (
             self.page_breaks_chk,
@@ -519,6 +546,7 @@ class WaraqaMainWindow(QMainWindow):
             self.no_crop_chk,
             self.no_split_chk,
             self.sound_muted_chk,
+            self.auto_update_chk,
         ):
             layout.addWidget(checkbox)
         return group
@@ -584,8 +612,13 @@ class WaraqaMainWindow(QMainWindow):
         self.help_status_view.setAccessibleName("تقرير توافق خيارات waraqa")
         self.help_status_view.setPlainText("جارٍ التحقق من خيارات waraqa…")
         self.help_recheck_btn = _make_button("إعادة فحص توافق waraqa")
+        self.check_update_btn = _make_button(
+            f"التحقق من وجود تحديثات (الحالي v{APP_VERSION})",
+            "التحقق من وجود تحديثات للتطبيق",
+        )
         layout.addWidget(self.help_status_view)
         layout.addWidget(self.help_recheck_btn)
+        layout.addWidget(self.check_update_btn)
         return group
 
     def _build_settings_tab(self) -> QWidget:
@@ -644,6 +677,7 @@ class WaraqaMainWindow(QMainWindow):
             self.no_crop_chk,
             self.no_split_chk,
             self.sound_muted_chk,
+            self.auto_update_chk,
             self.exe_edit,
             self.exe_browse_btn,
             self.model_edit,
@@ -656,6 +690,7 @@ class WaraqaMainWindow(QMainWindow):
             self.extra_args_edit,
             self.help_status_view,
             self.help_recheck_btn,
+            self.check_update_btn,
             self.save_settings_btn,
         ]
         for chain in (book_order, line_order, result_order, settings_order):
@@ -697,7 +732,13 @@ class WaraqaMainWindow(QMainWindow):
         )
         self.model_dir_browse_btn.clicked.connect(self._browse_model_dir)
         self.help_recheck_btn.clicked.connect(self.run_help_check)
+        self.check_update_btn.clicked.connect(
+            lambda: self.start_update_check(manual=True)
+        )
         self.save_settings_btn.clicked.connect(self._save_all_settings)
+        self._update_check_done.connect(self._on_update_check_done)
+        self._update_progress.connect(self._on_update_progress)
+        self._update_download_done.connect(self._on_update_download_done)
 
         self._job_process.readyReadStandardError.connect(self._read_job_stderr)
         self._job_process.readyReadStandardOutput.connect(self._read_job_stdout)
@@ -722,6 +763,160 @@ class WaraqaMainWindow(QMainWindow):
         )
         self._help_process.finished.connect(self._on_help_finished)
         self._help_process.errorOccurred.connect(self._on_help_error)
+
+    def start_update_check(self, manual: bool) -> None:
+        if self._update_checking or self._update_downloading:
+            return
+        self._update_checking = True
+        if manual:
+            self.check_update_btn.setEnabled(False)
+
+        def _worker() -> None:
+            try:
+                info = check_latest_release(APP_VERSION)
+                self._update_check_done.emit(info, "", manual)
+            except UpdateError as exc:
+                self._update_check_done.emit(None, str(exc), manual)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_update_check_done(self, info: object, error_msg: str, manual: bool) -> None:
+        self._update_checking = False
+        self.check_update_btn.setEnabled(True)
+        if error_msg:
+            if manual:
+                QMessageBox.warning(self, "تعذّر فحص التحديثات", error_msg)
+            return
+        if not isinstance(info, ReleaseInfo):
+            if manual:
+                QMessageBox.information(
+                    self,
+                    "لا توجد تحديثات",
+                    f"أنت تستخدم أحدث إصدار حالياً (v{APP_VERSION}).",
+                )
+            return
+        self._prompt_update(info)
+
+    def _prompt_update(self, info: ReleaseInfo) -> None:
+        size_mb = info.size_bytes / (1024 * 1024) if info.size_bytes else 0.0
+        size_line = f"\nالحجم: {size_mb:.1f} MB" if size_mb > 0 else ""
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("تحديث متاح")
+        dialog.setIcon(QMessageBox.Icon.Information)
+        dialog.setText(
+            f"يتوفر إصدار جديد: v{info.version} (الحالي: v{APP_VERSION}).{size_line}"
+        )
+        if info.notes:
+            dialog.setInformativeText(info.notes[:600])
+        is_frozen = bool(getattr(sys, "frozen", False))
+        install_btn = (
+            dialog.addButton("تنزيل وتثبيت الآن", QMessageBox.ButtonRole.AcceptRole)
+            if is_frozen
+            else None
+        )
+        open_btn = dialog.addButton(
+            "فتح صفحة الإصدار", QMessageBox.ButtonRole.ActionRole
+        )
+        later_btn = dialog.addButton("لاحقاً", QMessageBox.ButtonRole.RejectRole)
+        dialog.setDefaultButton(install_btn or open_btn)
+        dialog.exec()
+        clicked = dialog.clickedButton()
+        if clicked is install_btn and install_btn is not None:
+            self._start_update_download(info)
+        elif clicked is open_btn:
+            QDesktopServices.openUrl(QUrl(info.html_url))
+        elif clicked is later_btn:
+            return
+
+    def _start_update_download(self, info: ReleaseInfo) -> None:
+        if self._job_process.state() != QProcess.ProcessState.NotRunning:
+            QMessageBox.warning(
+                self,
+                "عملية قيد التشغيل",
+                "أوقف عملية التحويل الحالية أو انتظر اكتمالها قبل تثبيت التحديث.",
+            )
+            return
+        if not is_dir_writable(APP_DIR):
+            QMessageBox.warning(
+                self,
+                "تعذّرت الكتابة",
+                "مجلد التطبيق محمي من الكتابة؛ سُتفتح صفحة الإصدار للتحديث اليدوي.",
+            )
+            QDesktopServices.openUrl(QUrl(info.html_url))
+            return
+        self._update_downloading = True
+        self._update_cancel_event = threading.Event()
+        self._last_update_pct = -1
+        progress = QProgressDialog(
+            f"جارٍ تحميل التحديث v{info.version}…", "إلغاء", 0, 100, self
+        )
+        progress.setWindowTitle("تحديث ورقة")
+        progress.setAccessibleName("تقدم تحميل التحديث")
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        progress.canceled.connect(self._update_cancel_event.set)
+        progress.show()
+        self._update_dialog = progress
+
+        dest_dir = Path(tempfile.mkdtemp(prefix="waraqa-update-"))
+
+        def _worker() -> None:
+            try:
+                zip_path = download_and_verify_release(
+                    info,
+                    dest_dir=dest_dir,
+                    progress_cb=lambda done, total: self._update_progress.emit(
+                        done, total
+                    ),
+                    cancel_event=self._update_cancel_event,
+                )
+                self._update_download_done.emit(info, zip_path, "")
+            except UpdateError as exc:
+                self._update_download_done.emit(info, None, str(exc))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_update_progress(self, downloaded: int, total: int) -> None:
+        if self._update_dialog is None or total <= 0:
+            return
+        pct = min(100, int((downloaded * 100) / total))
+        if pct == self._last_update_pct or (
+            pct - self._last_update_pct < 2 and pct < 100
+        ):
+            return
+        self._last_update_pct = pct
+        self._update_dialog.setValue(pct)
+        done_mb = downloaded / (1024 * 1024)
+        total_mb = total / (1024 * 1024)
+        self._update_dialog.setLabelText(
+            f"جارٍ تحميل التحديث: {done_mb:.1f} من {total_mb:.1f} MB ({pct}%)"
+        )
+
+    def _on_update_download_done(
+        self, info: object, zip_path: object, error_msg: str
+    ) -> None:
+        self._update_downloading = False
+        if self._update_dialog is not None:
+            self._update_dialog.close()
+            self._update_dialog.deleteLater()
+            self._update_dialog = None
+        if error_msg or not isinstance(zip_path, Path):
+            if error_msg and "أُلغي" not in error_msg:
+                QMessageBox.warning(self, "تعذّر التحديث", error_msg)
+            return
+        try:
+            launch_update_script(
+                zip_path=zip_path,
+                app_dir=APP_DIR,
+                exe_path=Path(sys.executable).resolve(),
+            )
+        except UpdateError as exc:
+            QMessageBox.warning(self, "تعذّر التحديث", str(exc))
+            return
+        if isinstance(info, ReleaseInfo):
+            self.close()
 
     def _register_shortcuts(self) -> None:
         for key_seq in ("Ctrl+Return", "Ctrl+Enter"):
@@ -748,6 +943,7 @@ class WaraqaMainWindow(QMainWindow):
         self.hub_repo_edit.setText(settings.hub_repo)
         self.extra_args_edit.setText(settings.extra_args)
         self.sound_muted_chk.setChecked(settings.sound_muted)
+        self.auto_update_chk.setChecked(settings.auto_update)
 
     def _collect_settings(self) -> AppSettings:
         return AppSettings(
@@ -766,6 +962,7 @@ class WaraqaMainWindow(QMainWindow):
             hub_repo=self.hub_repo_edit.text(),
             extra_args=self.extra_args_edit.text(),
             sound_muted=self.sound_muted_chk.isChecked(),
+            auto_update=self.auto_update_chk.isChecked(),
             last_input_dir=self._settings.last_input_dir,
             last_output_dir=self._settings.last_output_dir,
         )

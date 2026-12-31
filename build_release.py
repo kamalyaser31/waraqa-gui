@@ -14,6 +14,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from updater import APP_VERSION
 from waraqa_runner import build_process_env, diff_help_flags, parse_help_flags
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -289,6 +290,13 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     version = (args.version or _read_changelog_version()).lstrip("v")
+    if version != APP_VERSION and not args.check_only:
+        print(
+            f"ERROR: Release version ({version}) does not match "
+            f"updater.APP_VERSION ({APP_VERSION}). Update updater.py first.",
+            file=sys.stderr,
+        )
+        return 1
     pinned = _check_engine_version(upgrade=args.upgrade_engine)
     if args.check_only:
         return 0

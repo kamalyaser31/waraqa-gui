@@ -5,6 +5,12 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+from updater import (
+    build_apply_update_script,
+    is_newer_version,
+    parse_release_payload,
+    parse_version,
+)
 from waraqa_runner import (
     DEFAULT_PAGE_SEPARATOR,
     AppSettings,
@@ -338,6 +344,59 @@ def test_find_bundled_waraqa_exe() -> None:
         assert find_default_waraqa_exe(base_dir=app_dir) == bundled.resolve()
 
 
+def test_updater_logic() -> None:
+    assert parse_version("v0.10.2") == (0, 10, 2)
+    assert is_newer_version("v0.10.0", "0.2.0") is True
+    assert is_newer_version("v0.1.0", "0.1.0") is False
+    assert is_newer_version("v0.1.0", "0.2.0") is False
+
+    payload = {
+        "tag_name": "v0.2.0",
+        "draft": False,
+        "prerelease": False,
+        "html_url": "https://github.com/kamalyaser31/waraqa-gui/releases/tag/v0.2.0",
+        "body": "تحديث جديد",
+        "assets": [
+            {
+                "name": "WaraqaGUI-v0.2.0-windows-x64.zip",
+                "size": 1000,
+                "digest": "sha256:" + "a" * 64,
+                "browser_download_url": (
+                    "https://github.com/kamalyaser31/waraqa-gui/releases/download/"
+                    "v0.2.0/WaraqaGUI-v0.2.0-windows-x64.zip"
+                ),
+            }
+        ],
+    }
+    info = parse_release_payload(payload, current_version="0.1.0")
+    assert info is not None
+    assert info.version == "0.2.0"
+    assert info.sha256 == "a" * 64
+    assert parse_release_payload(payload, current_version="0.2.0") is None
+
+    bad_payload = {
+        **payload,
+        "assets": [
+            {
+                **payload["assets"][0],
+                "browser_download_url": "https://evil.example/file.zip",
+            }
+        ],
+    }
+    _expect_raises(RuntimeError, parse_release_payload, bad_payload, "0.1.0")
+
+    script = build_apply_update_script(
+        zip_path=Path("C:/tmp/update'1.zip"),
+        app_dir=Path("C:/برامج عربية/WaraqaGUI"),
+        exe_path=Path("C:/برامج عربية/WaraqaGUI/WaraqaGUI.exe"),
+        pid=1234,
+        staging_dir=Path("C:/tmp/stage"),
+    )
+    assert "config.ini" in script
+    assert "update''1.zip" in script
+    assert "$targetPid = 1234" in script
+
+
 def main() -> int:
     tests = (
         test_find_bundled_waraqa_exe,
@@ -348,6 +407,7 @@ def main() -> int:
         test_stream_outputs_and_offline_hint,
         test_settings_roundtrip_and_state_isolation,
         test_performance_report,
+        test_updater_logic,
     )
     for test_fn in tests:
         test_fn()

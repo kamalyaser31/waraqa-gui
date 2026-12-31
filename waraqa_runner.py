@@ -63,6 +63,7 @@ _BOOL_FIELDS = (
     "no_crop",
     "no_split",
     "sound_muted",
+    "auto_update",
 )
 _TEXT_FIELDS = (
     "waraqa_exe",
@@ -93,6 +94,7 @@ class AppSettings:
     hub_repo: str = ""
     extra_args: str = ""
     sound_muted: bool = False
+    auto_update: bool = True
     last_input_dir: str = ""
     last_output_dir: str = ""
 
