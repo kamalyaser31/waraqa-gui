@@ -117,6 +117,68 @@ exe_cli = EXE(
     entitlements_file=None,
 )
 
+_EXCLUDED_CLI_BIN_PATTERNS = ("opencv_videoio_ffmpeg",)
+
+_EXCLUDED_GUI_BIN_NAMES = {
+    "opengl32sw.dll",
+    "qt6quick.dll",
+    "qt6qml.dll",
+    "qt6qmlmodels.dll",
+    "qt6qmlmeta.dll",
+    "qt6qmlworkerscript.dll",
+    "qt6pdf.dll",
+    "qt6opengl.dll",
+    "qt6network.dll",
+    "qt6svg.dll",
+    "qt6virtualkeyboard.dll",
+    "qdirect2d.dll",
+    "qminimal.dll",
+    "qoffscreen.dll",
+    "qtvirtualkeyboardplugin.dll",
+    "qtuiotouchplugin.dll",
+    "qsvgicon.dll",
+    "qpdf.dll",
+    "qsvg.dll",
+    "qtiff.dll",
+    "qwebp.dll",
+    "qtga.dll",
+    "qwbmp.dll",
+    "qicns.dll",
+    "qgif.dll",
+    "qjpeg.dll",
+}
+
+_KEEP_QT_TRANSLATIONS = {"qt_ar.qm", "qtbase_ar.qm"}
+
+
+def _filter_entries(entries, drop_names=(), drop_substrings=(), keep_translations=None):
+    kept = []
+    for entry in entries:
+        dest = entry[0].replace("\\", "/").lower()
+        name = dest.rsplit("/", 1)[-1]
+        if name in drop_names:
+            continue
+        if any(token in dest for token in drop_substrings):
+            continue
+        if keep_translations is not None and "pyside6/translations/" in dest:
+            if name not in keep_translations:
+                continue
+        kept.append(entry)
+    return kept
+
+
+a_gui.binaries = _filter_entries(
+    a_gui.binaries, drop_names=_EXCLUDED_GUI_BIN_NAMES
+)
+a_gui.datas = _filter_entries(
+    a_gui.datas,
+    drop_names=_EXCLUDED_GUI_BIN_NAMES,
+    keep_translations=_KEEP_QT_TRANSLATIONS,
+)
+a_cli.binaries = _filter_entries(
+    a_cli.binaries, drop_substrings=_EXCLUDED_CLI_BIN_PATTERNS
+)
+
 coll = COLLECT(
     exe_gui,
     a_gui.binaries,

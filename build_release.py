@@ -196,7 +196,7 @@ def _create_zip(version: str) -> tuple[Path, str]:
         zip_path.unlink()
     print(f"==> Packaging {zip_path.name}...")
     with zipfile.ZipFile(
-        zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
+        zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
     ) as archive:
         for file_path in sorted(BUNDLE_DIR.rglob("*")):
             if file_path.is_file() and file_path.name != "config.ini":
