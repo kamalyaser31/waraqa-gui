@@ -14,3 +14,5 @@
 - إضافة إنهاء نظيف لشجرة العمليات على Windows (`taskkill /T /F /PID` مع `CREATE_NO_WINDOW`) وتنبيه صوتي مميّز عند النجاح والخطأ قابل للكتم.
 - إضافة مشغّل `start_waraqa.bat` نسبي دون نافذة طرفية، وحزمة اختبارات مستهدفة `run_tests.py` (7 اختبارات).
 - حفظ الإعدادات في `config.ini` باستخدام `ConfigParser(interpolation=None)` مع فصل سجل آخر المجلدات `[state]` عن قسم الإعدادات `[waraqa]`.
+- تجهيز حزمة Windows المحمولة (`--onedir`) بدمج محرك `waraqa 0.1.2` (`waraqa.exe` عبر `waraqa_cli_entry.py` مع `multiprocessing.freeze_support()`) بجوار `WaraqaGUI.exe`، وحفظ `config.ini` بجوار الملف التنفيذي عند التجميد، وإخفاء نافذة الطرفية عند استدعاء المحرك من الواجهة.
+- إضافة ملف `LICENSE` (MIT)، وإرفاق `licenses/Apache-2.0-waraqa.txt` و`licenses/NOTICE-waraqa.txt`، وتوثيق التحميل المباشر من Releases في `README.md`.

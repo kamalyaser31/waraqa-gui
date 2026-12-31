@@ -73,7 +73,14 @@ from waraqa_runner import (
     split_stream_chunks,
 )
 
-APP_DIR = Path(__file__).resolve().parent
+
+def _get_app_dir() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+APP_DIR = _get_app_dir()
 CONFIG_PATH = APP_DIR / "config.ini"
 BOOK_FILE_FILTER = "كتب PDF وصور (*.pdf *.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)"
 IMAGE_FILE_FILTER = "صور (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)"
@@ -154,6 +161,24 @@ def _apply_process_env(proc: QProcess, hub_repo: str) -> None:
     for key, env_val in build_process_env(hub_repo=hub_repo).items():
         qenv.insert(key, env_val)
     proc.setProcessEnvironment(qenv)
+
+
+def _hide_child_console(proc: QProcess) -> None:
+    """Prevent console window flashes when launching bundled waraqa.exe on Windows."""
+    if os.name != "nt":
+        return
+    modifier = getattr(proc, "setCreateProcessArgumentsModifier", None)
+    if modifier is None:
+        return
+
+    def _apply_flag(args: object) -> None:
+        flags = getattr(args, "flags", 0)
+        args.flags = flags | subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
+
+    try:
+        modifier(_apply_flag)
+    except (AttributeError, TypeError):
+        return
 
 
 class FileDropListWidget(QListWidget):
@@ -268,6 +293,8 @@ class WaraqaMainWindow(QMainWindow):
 
         self._job_process = QProcess(self)
         self._help_process = QProcess(self)
+        _hide_child_console(self._job_process)
+        _hide_child_console(self._help_process)
 
         self._book_tab = self._build_book_tab()
         self._line_tab = self._build_line_tab()

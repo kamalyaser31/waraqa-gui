@@ -26,14 +26,28 @@
 
 - **`app.py`:** النافذة الرئيسة بـ `PySide6` والتبويبات الأربعة، وإدارة عمليتي `QProcess` (للمهمة الرئيسية ولفحص `--help`)، وإنهاء شجرة العمليات على Windows، والتنبيه الصوتي، واختصارات لوحة المفاتيح.
 - **`waraqa_runner.py`:** طبقة منطق خالصة (بلا اعتماد على `PySide6`) تتولى الاكتشاف التلقائي لـ `waraqa.exe` نسبياً، والتحقق من المدخلات ونطاق الصفحات، وبناء الأوامر والبيئة، وتفكيك الوسيطات الإضافية مع الحفاظ على `\` في مسارات Windows العربية، وتحليل التقدم والمخرجات و`--help`، وإعداد تقرير الأداء، وقراءة `config.ini` وحفظه.
+- **`build_release.py`:** سكربت موحّد لفحص تحديثات `waraqa` على PyPI، وتشغيل الاختبارات، وبناء الحزمة، واختبارها، وضغطها، ورفعها إلى Releases.
+- **`waraqa_cli_entry.py`:** نقطة دخول مستقلة لمحرك `waraqa` عند التجميد بـ PyInstaller مع `multiprocessing.freeze_support()`.
+- **`waraqa_gui.spec`:** ملف بناء PyInstaller لإنتاج حزمة `--onedir` تضم `WaraqaGUI.exe` و`waraqa.exe` في مجلد مشترك.
 - **`start_waraqa.bat`:** مشغّل نسبي يفتح الواجهة بـ `pythonw` دون نافذة طرفية.
-- **`run_tests.py`:** حزمة اختبارات مستهدفة لمنطق `waraqa_runner.py` (7 اختبارات).
+- **`run_tests.py`:** حزمة اختبارات مستهدفة لمنطق `waraqa_runner.py` (8 اختبارات).
 - **`requirements.txt`:** يحتوي على تبعية الواجهة `PySide6`.
+- **`requirements-build.txt`:** تبعيات بناء النسخة المحمولة (`PySide6` و`waraqa==0.1.2` و`pyinstaller`).
+- **`LICENSE` و`licenses/`:** رخصة MIT للواجهة، ورخصة Apache-2.0 وملف NOTICE لمحرك `waraqa` المدمج.
 - **`CHANGELOG.md`:** سجل التغييرات التراكمي.
 
 ---
 
-## المتطلبات والتثبيت
+## التحميل المباشر (Windows — نسخة محمولة)
+
+1. حمّل ملف `WaraqaGUI-v0.1.0-windows-x64.zip` من صفحة [الإصدارات (Releases)](https://github.com/kamalyaser31/waraqa-gui/releases).
+2. فك الضغط في أي مجلد قابل للكتابة (مثل مجلد البرامج الخاصة بك).
+3. شغّل `WaraqaGUI.exe` مباشرة دون حاجة لتثبيت Python أو `waraqa`.
+4. عند أول تحويل لكتاب PDF أو صورة سطر، يُنزّل محرك `waraqa` النماذج تلقائياً (نحو 24 MB لقارئ الأسطر و224 MB لنماذج الكتاب الكاملة)، ثم يعمل بعدها دون اتصال.
+
+---
+
+## المتطلبات والتثبيت من المصدر
 
 ### المتطلبات الأساسية
 
@@ -60,6 +74,22 @@ python app.py
 ```
 
 أو بالنقر المزدوج على `start_waraqa.bat` لتشغيلها دون نافذة طرفية.
+
+### بناء إصدار محمول جديد (Releases)
+
+لفحص إن صدر تحديث جديد لمحرك `waraqa` على PyPI:
+
+```bash
+python build_release.py --check-only
+```
+
+لبناء الحزمة المحمولة وفحصها وضغطها مع ترقية المحرك (أو دون `--upgrade-engine` لإعادة البناء بالإصدار المثبّت):
+
+```bash
+python build_release.py --upgrade-engine --version 0.2.0
+```
+
+ولنشر الملف الناتج مباشرة على GitHub Releases أضف `--publish`.
 
 ### تشغيل الاختبارات
 
@@ -145,4 +175,6 @@ python run_tests.py && ruff check . && black --check --line-length 88 . && flake
 
 ## رخصة الاستخدام (License)
 
-يخضع هذا المشروع لشروط رخصة MIT License مفتوحة المصدر.
+تخضع واجهة `waraqa-gui` لشروط رخصة [MIT License](LICENSE).
+
+تُدمج النسخة المحمولة من الإصدارات مع محرك [Waraqa](https://github.com/ieasybooks/waraqa) (الإصدار `0.1.2`) المرخَّص بموجب [Apache License 2.0](licenses/Apache-2.0-waraqa.txt)؛ وتُرفق نسخة الرخصة وملف [NOTICE](licenses/NOTICE-waraqa.txt) مع كل إصدار.

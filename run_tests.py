@@ -17,6 +17,7 @@ from waraqa_runner import (
     detect_offline_model_hint,
     diff_help_flags,
     extract_page_number,
+    find_default_waraqa_exe,
     format_help_report,
     format_performance_report,
     load_settings,
@@ -327,8 +328,17 @@ def test_performance_report() -> None:
     assert "المتوسط لكل صورة: 0.50 ثانية" in line_report
 
 
+def test_find_bundled_waraqa_exe() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        app_dir = Path(tmp)
+        bundled = app_dir / "waraqa.exe"
+        bundled.write_bytes(b"")
+        assert find_default_waraqa_exe(base_dir=app_dir) == bundled.resolve()
+
+
 def main() -> int:
     tests = (
+        test_find_bundled_waraqa_exe,
         test_book_command,
         test_line_command,
         test_split_extra_args_and_env,

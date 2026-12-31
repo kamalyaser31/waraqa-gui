@@ -168,9 +168,15 @@ def recommended_max_workers() -> int:
 
 
 def find_default_waraqa_exe(base_dir: Path | None = None) -> Path | None:
-    """Locate waraqa executable relative to parent dirs or PATH."""
+    """Locate waraqa executable bundled beside the app, in parent venvs, or PATH."""
     origin = (base_dir or Path(__file__).resolve().parent).resolve()
     exe_names = ("waraqa.exe", "waraqa") if os.name == "nt" else ("waraqa",)
+
+    for name in exe_names:
+        bundled = origin / name
+        if bundled.is_file():
+            return bundled
+
     rel_roots = (Path("repos") / "waraqa", Path("waraqa"))
 
     for ancestor in (origin, *origin.parents):
