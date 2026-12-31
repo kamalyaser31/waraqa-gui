@@ -218,27 +218,40 @@ def _publish_release(
     version: str, zip_path: Path, engine_ver: str, sha256: str
 ) -> None:
     tag = f"v{version}"
+    size_mb = zip_path.stat().st_size / (1024 * 1024)
     notes = (
         f"نسخة Windows محمولة (`--onedir`) تضم واجهة `WaraqaGUI.exe` "
-        f"ومحرك `{engine_ver}` المدمج.\n\n"
+        f"العربية المتوافقة مع NVDA ومحرك `{engine_ver}` المدمج (`Apache-2.0`).\n\n"
         f"- **SHA-256:** `{sha256}`\n"
-        "- فك الضغط في مجلد قابل للكتابة ثم شغّل `WaraqaGUI.exe` مباشرة.\n"
-        "- تُنزَّل النماذج تلقائياً عند أول تحويل ثم يعمل التطبيق دون إنترنت.\n"
+        f"- **الحجم:** {size_mb:.1f} MB\n"
+        "- **طريقة الاستخدام:** فك الضغط في أي مجلد قابل للكتابة ثم شغّل "
+        "`WaraqaGUI.exe` مباشرة دون حاجة لتثبيت Python أو `waraqa`.\n"
+        "- **النماذج:** تُنزَّل تلقائياً عند أول تحويل ثم يعمل التطبيق دون إنترنت.\n"
+        "- **التحديث:** فك ضغط الإصدار الأحدث فوق المجلد نفسه؛ لا يحوي الأرشيف "
+        "`config.ini` فتبقى إعداداتك محفوظة.\n"
+        "- **الرخص:** الواجهة تحت MIT والمحرك تحت `Apache-2.0` "
+        "(مرفقان داخل `licenses/`).\n"
     )
-    _run(
-        [
-            "gh",
-            "release",
-            "create",
-            tag,
-            str(zip_path),
-            "--title",
-            f"Waraqa GUI {tag}",
-            "--notes",
-            notes,
-        ],
-        f"Publishing GitHub release {tag}",
-    )
+    notes_file = DIST_DIR / f"release-notes-{tag}.md"
+    notes_file.write_text(notes, encoding="utf-8")
+    try:
+        _run(
+            [
+                "gh",
+                "release",
+                "create",
+                tag,
+                str(zip_path),
+                "--title",
+                f"Waraqa GUI {tag}",
+                "--notes-file",
+                str(notes_file),
+            ],
+            f"Publishing GitHub release {tag}",
+        )
+    finally:
+        if notes_file.exists():
+            notes_file.unlink()
 
 
 def parse_args() -> argparse.Namespace:

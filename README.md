@@ -77,19 +77,24 @@ python app.py
 
 ### بناء إصدار محمول جديد (Releases)
 
-لفحص إن صدر تحديث جديد لمحرك `waraqa` على PyPI:
+المسار المعتمد هو **GitHub Actions** (`.github/workflows/release.yml`):
+
+1. حدّث إصدار `waraqa==...` في `requirements-build.txt` إن صدر تحديث على PyPI، وأضف قسم الإصدار الجديد في `CHANGELOG.md`.
+2. ادفع التعديلات ثم ارفع وسم الإصدار:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+يتولّى GitHub Actions تلقائياً تشغيل `run_tests.py` وبناء الحزمة بـ PyInstaller وفحص `waraqa.exe` وضغط الأرشيف وحساب `SHA-256` ونشر الإصدار على Releases. ويمكن تشغيله يدوياً من تبويب **Actions** لاختبار البناء كـ artifact قبل النشر.
+
+وللبناء المحلي الاختياري فقط عبر `build_release.py`:
 
 ```bash
 python build_release.py --check-only
-```
-
-لبناء الحزمة المحمولة وفحصها وضغطها مع ترقية المحرك (أو دون `--upgrade-engine` لإعادة البناء بالإصدار المثبّت):
-
-```bash
 python build_release.py --upgrade-engine --version 0.2.0
 ```
-
-ولنشر الملف الناتج مباشرة على GitHub Releases أضف `--publish`.
 
 ### تشغيل الاختبارات
 
