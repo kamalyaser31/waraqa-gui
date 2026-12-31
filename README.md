@@ -41,7 +41,7 @@
 
 ## التحميل المباشر (Windows — نسخة محمولة)
 
-1. حمّل ملف `WaraqaGUI-v0.1.0-windows-x64.zip` من صفحة [الإصدارات (Releases)](https://github.com/kamalyaser31/waraqa-gui/releases).
+1. حمّل أحدث ملف `WaraqaGUI-v*-windows-x64.zip` من صفحة [الإصدارات (Releases)](https://github.com/kamalyaser31/waraqa-gui/releases/latest).
 2. فك الضغط في أي مجلد قابل للكتابة (مثل مجلد البرامج الخاصة بك).
 3. شغّل `WaraqaGUI.exe` مباشرة دون حاجة لتثبيت Python أو `waraqa`.
 4. عند أول تحويل لكتاب PDF أو صورة سطر، يُنزّل محرك `waraqa` النماذج تلقائياً (نحو 24 MB لقارئ الأسطر و224 MB لنماذج الكتاب الكاملة)، ثم يعمل بعدها دون اتصال.
